@@ -1,0 +1,34 @@
+{
+  "columns": 8,
+  "fps": 18,
+  "effects": {
+    "thunder-strike": {
+      "frames": 38,
+      "rows": 5
+    },
+    "wind-vortex": {
+      "frames": 90,
+      "rows": 12
+    },
+    "ice-shatter": {
+      "frames": 51,
+      "rows": 7
+    },
+    "magma-fissure": {
+      "frames": 40,
+      "rows": 5
+    },
+    "fire-explosion": {
+      "frames": 51,
+      "rows": 7
+    },
+    "shockwave": {
+      "frames": 47,
+      "rows": 6
+    },
+    "spatial-sweep": {
+      "frames": 36,
+      "rows": 5
+    }
+  }
+}

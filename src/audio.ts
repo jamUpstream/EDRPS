@@ -1,0 +1,232 @@
+import type { RoundCue, RoundFrame } from './round';
+import type { ArenaCue } from './arena';
+
+const panFor = (x: number) => Math.max(-.78, Math.min(.78, x * .38));
+
+export function createAudio(muted: boolean) {
+  let context: AudioContext | undefined;
+  let output: GainNode | undefined;
+  let noiseBuffer: AudioBuffer | undefined;
+  let previousTime = -1;
+  let lastCollapseGravel = -Infinity;
+  const voices = new Set<AudioScheduledSourceNode>();
+
+  function unlock() {
+    if (muted || typeof AudioContext === 'undefined') return;
+    try {
+      if (!context) {
+        context = new AudioContext();
+        const limiter = context.createDynamicsCompressor();
+        limiter.threshold.value = -12;
+        limiter.ratio.value = 6;
+        output = context.createGain();
+        output.gain.value = .72;
+        output.connect(limiter).connect(context.destination);
+      }
+      if (context.state !== 'running') void context.resume().catch(() => {});
+    } catch {
+      // Some browsers and embedded views deny audio until another user gesture.
+    }
+  }
+
+  function stop() {
+    for (const voice of voices) voice.stop();
+    voices.clear();
+    lastCollapseGravel = -Infinity;
+  }
+
+  function play(source: AudioScheduledSourceNode, duration: number, volume: number, pan: number, delay: number,
+    rate: number, filter?: BiquadFilterNode, swell = false) {
+    const audio = context!;
+    const at = audio.currentTime + delay / rate;
+    const length = duration / rate;
+    const gain = audio.createGain();
+    gain.gain.setValueAtTime(.0001, at);
+    gain.gain.exponentialRampToValueAtTime(volume, at + length * (swell ? .62 : .09));
+    gain.gain.exponentialRampToValueAtTime(.0001, at + length);
+    const panner = audio.createStereoPanner();
+    panner.pan.value = pan;
+    if (filter) source.connect(filter).connect(gain);
+    else source.connect(gain);
+    gain.connect(panner).connect(output!);
+    voices.add(source);
+    source.onended = () => {
+      voices.delete(source);
+      source.disconnect();
+      filter?.disconnect();
+      gain.disconnect();
+      panner.disconnect();
+    };
+    source.start(at);
+    source.stop(at + length);
+  }
+
+  function tone(from: number, to: number, duration: number, volume: number, pan: number, rate: number,
+    wave: OscillatorType = 'sine', delay = 0, swell = false) {
+    const audio = context!;
+    const source = audio.createOscillator();
+    const at = audio.currentTime + delay / rate;
+    source.type = wave;
+    source.frequency.setValueAtTime(from, at);
+    source.frequency.exponentialRampToValueAtTime(to, at + duration / rate);
+    play(source, duration, volume, pan, delay, rate, undefined, swell);
+  }
+
+  function texture(from: number, to: number, duration: number, volume: number, pan: number, rate: number,
+    band: BiquadFilterType = 'bandpass', delay = 0, swell = false) {
+    const audio = context!;
+    if (!noiseBuffer) {
+      noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+      const samples = noiseBuffer.getChannelData(0);
+      let seed = 817;
+      for (let i = 0; i < samples.length; i++) {
+        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+        samples[i] = seed / 2147483648 - 1;
+      }
+    }
+    const source = audio.createBufferSource();
+    source.buffer = noiseBuffer;
+    const filter = audio.createBiquadFilter();
+    const at = audio.currentTime + delay / rate;
+    filter.type = band;
+    filter.Q.value = band === 'bandpass' ? .75 : .46;
+    filter.frequency.setValueAtTime(from, at);
+    filter.frequency.exponentialRampToValueAtTime(to, at + duration / rate);
+    play(source, duration, volume, pan, delay, rate, filter, swell);
+  }
+
+  function impact(pan: number, rate: number, heavy = false, pitch = 1) {
+    tone((heavy ? 146 : 116) * pitch, heavy ? 43 : 57, heavy ? .57 : .23, heavy ? .63 : .35, pan, rate);
+    tone((heavy ? 278 : 212) * pitch, 105 * pitch, heavy ? .16 : .10, heavy ? .37 : .25, pan, rate, 'triangle');
+    texture(heavy ? 3200 : 1860, heavy ? 250 : 365, heavy ? .43 : .16, heavy ? .52 : .36, pan, rate, 'lowpass');
+    texture((heavy ? 4400 : 3300) * pitch, 1500, .075, heavy ? .46 : .32, pan, rate);
+  }
+
+  function arena(cue: ArenaCue, rate: number) {
+    if (muted || context?.state !== 'running') return;
+    switch (cue.kind) {
+      case 'break': {
+        const firstCollapse = cue.collapse && lastCollapseGravel === -Infinity;
+        if (cue.collapse && (context.currentTime - lastCollapseGravel) * rate < .115) return;
+        if (cue.collapse) lastCollapseGravel = context.currentTime;
+        const pan = panFor(cue.x);
+        const mass = Math.min(1, .58 + .13 * cue.count);
+        if (firstCollapse) {
+          tone(107, 40, .76, .60, 0, rate, 'triangle');
+          texture(770, 170, .82, .69, 0, rate, 'lowpass');
+        }
+        texture(2880 + mass * 1250, 740, .13, .62 * mass, pan, rate, 'bandpass', .024);
+        texture(800, 190, cue.collapse ? .24 : .38, .58 * mass, pan, rate, 'lowpass', .056);
+        texture(1450, 370, .18, .36 * mass, pan * -.55, rate, 'bandpass', .15);
+        if (!cue.collapse) tone(132, 64, .29, .36 * mass, pan, rate, 'triangle', .065);
+        break;
+      }
+      case 'rise':
+        texture(180, 1330, .64, .58, 0, rate, 'bandpass', 0, true);
+        texture(475, 156, .71, .54, 0, rate, 'lowpass', 0, true);
+        tone(51, 104, .64, .44, 0, rate, 'triangle', 0, true);
+        break;
+      case 'seat': {
+        const pan = [.08, -.36, .32][cue.band];
+        const pitch = 184 - cue.band * 28;
+        texture(3400 - cue.band * 580, 550, .18, .64, pan, rate);
+        texture(680, 165, .26, .51, pan, rate, 'lowpass', .014);
+        tone(pitch, pitch * .48, .35, .64, pan, rate, 'triangle');
+        if (cue.band === 2) tone(392, 392, .24, .17, 0, rate, 'sine', .063);
+        break;
+      }
+    }
+  }
+
+  function phase(frame: RoundFrame, cue: RoundCue, rate: number) {
+    previousTime = -1;
+    if (muted || context?.state !== 'running') return;
+    const pan = frame.phase === 'player' ? -.55 : frame.phase === 'cpu' ? .55 : 0;
+    switch (cue) {
+      case 'intro': tone(235, 92, .24, .16, 0, rate, 'triangle'); break;
+      case 'meteor-thud': impact(pan, rate, true); texture(750, 195, .41, .29, pan, rate, 'lowpass', .19); break;
+      case 'thunder-crack': texture(4700, 120, .78, .68, pan, rate, 'lowpass'); tone(79, 36, .61, .42, pan, rate); break;
+      case 'eclipse-drone': tone(109, 54, .87, .30, pan, rate, 'triangle', 0, true); tone(164, 108, .71, .16, pan, rate, 'sine', .12, true); break;
+      case 'cyclone-gust': texture(260, 1900, .84, .58, pan, rate, 'bandpass', 0, true); break;
+      case 'ice-crackle':
+        for (let i = 0; i < 4; i++) texture(5400 - i * 525, 1600, .12, .26, pan, rate, 'bandpass', i * .082);
+        tone(760, 1140, .29, .13, pan, rate, 'triangle', .16);
+        break;
+      case 'earth-rumble': tone(68, 43, .74, .48, pan, rate, 'triangle'); texture(280, 110, .71, .52, pan, rate, 'lowpass'); break;
+      case 'volcanic-eruption':
+        texture(320, 940, .42, .43, pan, rate, 'lowpass', 0, true);
+        texture(1900, 240, .66, .65, pan, rate, 'lowpass', .29);
+        tone(132, 46, .63, .46, pan, rate, 'triangle', .29);
+        break;
+      case 'fight-start': texture(620, 1700, .20, .27, 0, rate, 'bandpass', 0, true); break;
+      case 'victory': {
+        if (!frame.fight || frame.fight.outcome === 'draw') break;
+        const notes = frame.fight.outcome === 'player' ? [261.63, 329.63, 392, 523.25, 659.25] : [220, 261.63, 329.63, 440, 523.25];
+        for (const [i, note] of notes.slice(0, frame.final ? 5 : 3).entries()) {
+          tone(note, note, i === 4 ? .72 : .38, .23, frame.fight.outcome === 'player' ? -.2 : .2, rate, 'triangle', (frame.final ? .62 : .11) + i * .14);
+        }
+        break;
+      }
+      case 'respawn': tone(168, 350, .25, .15, 0, rate, 'triangle', 0, true); break;
+      case 'joint-riser':
+      case 'launch-boom':
+      case 'finisher-riser':
+      case 'finisher': break; // These cues follow the exact simulation time in step().
+    }
+  }
+
+  function step(frame: RoundFrame, rate: number) {
+    const before = previousTime;
+    previousTime = frame.time;
+    if (muted || context?.state !== 'running') return;
+    const crossed = (time: number) => before < time && frame.time >= time;
+    const plan = frame.fight;
+    if (frame.phase === 'brawl' && plan) {
+      for (const [i, clash] of plan.clashes.entries()) {
+        const pan = panFor(clash.center[0]);
+        if (crossed(clash.at - .135)) {
+          texture(300, 2810, .17, .47, pan, rate, 'bandpass', 0, true);
+          tone(121, 232, .14, .16, pan, rate, 'triangle', 0, true);
+        }
+        if (crossed(clash.at)) impact(pan, rate, false, .87 + i % 4 * .09);
+      }
+    }
+    if (frame.phase === 'joint' || frame.phase === 'windup') {
+      const gap = frame.phase === 'joint' ? .28 : .18;
+      const beat = Math.floor(frame.time / gap);
+      if (crossed(beat * gap)) {
+        const pitch = (frame.phase === 'joint' ? 68 : 132) * (1 + beat * .17);
+        tone(pitch, pitch * 1.22, gap * 1.17, .24, 0, rate, 'triangle', 0, true);
+        texture(pitch * 3, pitch * 5.6, gap * 1.05, .24, 0, rate, 'bandpass', 0, true);
+      }
+    }
+    if (frame.phase === 'launch' && crossed(.075)) impact(0, rate, true);
+    if (frame.phase === 'finisher' && crossed(.27)) {
+      impact(0, rate, true);
+      const move = plan?.outcome === 'player' ? frame.player : plan?.outcome === 'cpu' ? frame.cpu : null;
+      if (move === 'rock') texture(1140, 220, .42, .58, 0, rate, 'lowpass', .048);
+      if (move === 'paper') {
+        texture(4850, 920, .24, .61, -.35, rate);
+        tone(410, 174, .14, .33, -.2, rate, 'triangle');
+      }
+      if (move === 'scissors') {
+        texture(3380, 1110, .23, .55, .43, rate);
+        texture(5800, 1580, .20, .51, -.43, rate, 'bandpass', .081);
+        tone(810, 490, .16, .26, -.2, rate, 'triangle', .081);
+      }
+    }
+  }
+
+  return {
+    unlock, phase, step, arena, stop,
+    setMuted(value: boolean) {
+      muted = value;
+      if (muted) stop();
+      else unlock();
+    },
+    dispose() {
+      stop();
+      if (context && context.state !== 'closed') void context.close().catch(() => {});
+    },
+  };
+}

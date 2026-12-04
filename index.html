@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#10121b" />
+    <meta name="description" content="Epic Duel, a cinematic rock paper scissors game." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2310121b'/%3E%3Cpath d='M4 11l9-4v13l-9 4z' fill='%234f9ef5'/%3E%3Cpath d='M19 12l9-4v13l-9 4z' fill='%23f38143'/%3E%3C/svg%3E" />
+    <title>Epic Duel · Rock Paper Scissors</title>
+  </head>
+  <body>
+    <main class="duel">
+      <canvas id="arena" role="img" aria-label="A blue and an orange stone fist facing each other over a fractured floating arena"></canvas>
+      <p class="fallback" role="status" hidden>WebGL 2 is required to display the arena.</p>
+
+      <section class="menu" id="main-menu" aria-label="Main menu">
+        <header class="title">
+          <p>Rock <span>·</span> Paper <span>·</span> Scissors</p>
+          <h1><span class="sr-only">Epic Duel</span></h1>
+        </header>
+        <div class="arena-orbit" id="arena-orbit" role="group" aria-label="Rotate arena"
+          aria-description="Use the left and right arrow keys to rotate the arena." tabindex="0">
+          <span class="orbit-drag" aria-hidden="true">Drag to rotate</span>
+          <span class="orbit-swipe" aria-hidden="true">Swipe to rotate</span>
+        </div>
+        <form class="setup pixel-panel" id="setup">
+          <div class="setup-heading">
+            <h2><img src="./src/art/setup-title.png" alt="Match setup"></h2>
+            <span id="setup-target" aria-live="polite"></span>
+          </div>
+          <div class="setup-options">
+            <fieldset>
+              <legend>Difficulty</legend>
+              <div class="options">
+                <label><input type="radio" name="difficulty" value="easy"><span><img src="./src/art/option-easy.png" alt="Easy"></span></label>
+                <label><input type="radio" name="difficulty" value="normal" checked><span><img src="./src/art/option-normal.png" alt="Normal"></span></label>
+                <label><input type="radio" name="difficulty" value="hard"><span><img src="./src/art/option-hard.png" alt="Hard"></span></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Player hand</legend>
+              <div class="options">
+                <label><input type="radio" name="hand" value="left" checked><span><img src="./src/art/option-left.png" alt="Left"></span></label>
+                <label><input type="radio" name="hand" value="right"><span><img src="./src/art/option-right.png" alt="Right"></span></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Best of</legend>
+              <div class="options">
+                <label><input type="radio" name="bestOf" value="3" checked><span><img src="./src/art/option-3.png" alt="3"></span></label>
+                <label><input type="radio" name="bestOf" value="5"><span><img src="./src/art/option-5.png" alt="5"></span></label>
+                <label><input type="radio" name="bestOf" value="7"><span><img src="./src/art/option-7.png" alt="7"></span></label>
+              </div>
+            </fieldset>
+          </div>
+          <button class="primary" type="submit" id="start"><img src="./src/art/start-duel.png" alt="Start duel"></button>
+        </form>
+      </section>
+
+      <section class="match" id="match" aria-label="Duel" hidden>
+        <header class="hud" id="hud">
+          <div class="scoreboard" aria-label="Match score">
+            <div class="competitor player"><img src="./src/art/hud-you.png" alt="You"><div class="pips" id="player-score"></div></div>
+            <div class="round-count">
+              <strong class="hud-round-label">
+                <span class="sr-only" id="round-number">Round 01</span>
+                <img src="./src/art/hud-round.png" alt="">
+                <span class="hud-digits" id="round-digits" aria-hidden="true"></span>
+              </strong>
+              <span class="hud-length-label">
+                <span class="sr-only" id="match-length">Best of 3</span>
+                <img src="./src/art/hud-best-of.png" alt="">
+                <span class="hud-digits" id="length-digits" aria-hidden="true"></span>
+              </span>
+            </div>
+            <div class="competitor cpu"><img src="./src/art/hud-cpu.png" alt="CPU"><div class="pips" id="cpu-score"></div></div>
+          </div>
+          <div class="utilities">
+            <button type="button" id="sound"><img src="./src/art/sound-on.png" id="sound-art" alt=""><span class="sr-only" id="sound-label">Sound on</span></button>
+            <button type="button" id="menu"><img src="./src/art/menu.png" alt="Menu"></button>
+          </div>
+        </header>
+
+        <div class="speed-badge" id="speed-badge" role="status" aria-label="Double speed" hidden>
+          <div class="showcase-stamp"><img src="./src/art/speed-double.png" alt=""></div>
+        </div>
+        <div class="phase-label" id="phase-label" hidden></div>
+        <aside class="showcase-callout" id="showcase-callout" aria-hidden="true" hidden>
+          <div class="showcase-stamp">
+            <span id="showcase-side"></span>
+            <img id="showcase-attack" alt="">
+            <p id="showcase-weather"></p>
+          </div>
+        </aside>
+
+        <aside class="banner" id="round-result" hidden>
+          <div class="showcase-stamp">
+            <img id="result-title" alt="">
+            <p id="result-moves"></p>
+          </div>
+        </aside>
+
+        <div class="moves" id="moves" role="group" aria-label="Choose a move">
+          <button type="button" data-move="rock"><img src="./src/art/move-rock.png" alt="Rock"><kbd aria-hidden="true" hidden>R</kbd></button>
+          <button type="button" data-move="paper"><img src="./src/art/move-paper.png" alt="Paper"><kbd aria-hidden="true" hidden>P</kbd></button>
+          <button type="button" data-move="scissors"><img src="./src/art/move-scissors.png" alt="Scissors"><kbd aria-hidden="true" hidden>S</kbd></button>
+        </div>
+
+        <section class="match-end" id="match-end" aria-labelledby="end-title" hidden>
+          <div class="end-card pixel-panel">
+            <h2 id="end-title"><img id="end-title-art" alt=""></h2>
+            <p id="end-score"></p>
+            <button class="primary" id="play-again" type="button"><img src="./src/art/play-again.png" alt="Play again"></button>
+            <button class="secondary" id="end-menu" type="button"><img src="./src/art/main-menu.png" alt="Main menu"></button>
+          </div>
+        </section>
+      </section>
+      <p class="sr-only" id="announcer" role="status" aria-live="polite" aria-atomic="true"></p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
