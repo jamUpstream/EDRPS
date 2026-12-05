@@ -371,6 +371,7 @@ button:active:not([aria-disabled='true']), .options label:active span { filter: 
   pointer-events: auto;
   display: grid;
   place-items: center;
+  flex: none;
   min-height: 2.75rem;
   padding: .25rem .66rem;
   border: 1px solid var(--line);
@@ -380,6 +381,7 @@ button:active:not([aria-disabled='true']), .options label:active span { filter: 
 }
 .utilities img { height: .875rem; }
 #sound { min-width: 6.5rem; }
+#menu img { width: 2.4375rem; max-width: none; }
 
 .showcase-callout {
   --stamp-color: var(--blue);
@@ -555,7 +557,7 @@ button:active:not([aria-disabled='true']), .options label:active span { filter: 
   .menu { padding-top: max(7svh, env(safe-area-inset-top)); }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 860px) {
   .hud { grid-template-columns: 1fr; }
   .scoreboard { grid-column: 1; justify-self: center; }
   .utilities { grid-row: 2; }
@@ -605,4 +607,9 @@ button:active:not([aria-disabled='true']), .options label:active span { filter: 
   .moves button { min-height: 2.85rem; }
   .phase-label { bottom: max(4.3rem, calc(env(safe-area-inset-bottom) + 3.3rem)); }
   .showcase-callout { top: calc(var(--hud-bottom, 4.6rem) + 3.25rem); width: min(52vw, 26rem); }
+}
+
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 640px) and (max-width: 860px) {
+  .hud { grid-template-columns: auto auto; justify-content: center; }
+  .utilities { grid-area: 1 / 2; }
 }

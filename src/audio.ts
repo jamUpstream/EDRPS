@@ -5,6 +5,13 @@ import { createMusic } from './music';
 
 const panFor = (x: number) => Math.max(-.78, Math.min(.78, x * .38));
 
+// Make up level after compression and round off peaks above the soft knee.
+const outputCurve = Float32Array.from({ length: 2049 }, (_, index) => {
+  const sample = (index / 1024 - 1) * 2.2;
+  const magnitude = Math.abs(sample);
+  return magnitude <= .72 ? sample : Math.sign(sample) * (.72 + .25 * Math.tanh((magnitude - .72) / .25));
+});
+
 export function createAudio(muted: boolean) {
   let context: AudioContext | undefined;
   let output: GainNode | undefined;
@@ -25,16 +32,19 @@ export function createAudio(muted: boolean) {
     try {
       if (!context) {
         context = new AudioContext();
-        const limiter = context.createDynamicsCompressor();
-        limiter.threshold.value = -11;
-        limiter.knee.value = 16;
-        limiter.ratio.value = 8;
+        const compressor = context.createDynamicsCompressor();
+        compressor.threshold.value = -11;
+        compressor.knee.value = 16;
+        compressor.ratio.value = 8;
+        const limiter = context.createWaveShaper();
+        limiter.curve = outputCurve;
+        limiter.oversample = '2x';
         const presence = context.createBiquadFilter();
         presence.type = 'peaking';
         presence.frequency.value = 1050;
         presence.Q.value = .75;
-        presence.gain.value = 2.5;
-        presence.connect(limiter).connect(context.destination);
+        presence.gain.value = 4;
+        presence.connect(compressor).connect(limiter).connect(context.destination);
         output = context.createGain();
         output.gain.value = 1.25;
         output.connect(presence);
@@ -139,6 +149,7 @@ export function createAudio(muted: boolean) {
     music?.duck(rate, heavy);
     material(heavy ? 'lock' : 'stone', heavy ? .72 : .61, pan, rate, { pitch });
     tone((heavy ? 146 : 116) * pitch, heavy ? 43 : 57, heavy ? .57 : .23, heavy ? .63 : .35, pan, rate);
+    tone((heavy ? 440 : 348) * pitch, heavy ? 215 : 190, heavy ? .15 : .10, heavy ? .18 : .12, pan, rate, 'triangle');
     texture(heavy ? 3200 : 1860, heavy ? 250 : 365, heavy ? .43 : .16, heavy ? .45 : .28, pan, rate, 'lowpass');
     if (heavy) material('crack', .42, pan * -.64, rate, { pitch: 1.25, delay: .04 });
   }
@@ -195,7 +206,7 @@ export function createAudio(muted: boolean) {
         for (let i = 0; i < 4; i++) texture(5400 - i * 525, 1600, .12, .26, pan, rate, 'bandpass', i * .082);
         tone(760, 1140, .29, .13, pan, rate, 'triangle', .16);
         break;
-      case 'earth-rumble': tone(68, 43, .74, .48, pan, rate, 'triangle'); texture(280, 110, .71, .52, pan, rate, 'lowpass'); break;
+      case 'earth-rumble': tone(68, 43, .74, .48, pan, rate, 'triangle'); texture(760, 290, .71, .52, pan, rate); break;
       case 'volcanic-eruption':
         texture(320, 940, .42, .43, pan, rate, 'lowpass', 0, true);
         texture(1900, 240, .66, .65, pan, rate, 'lowpass', .29);
