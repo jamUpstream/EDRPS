@@ -17,14 +17,16 @@
 
 ## Play
 
-Choose **Easy**, **Normal**, or **Hard**, pick your hand, and set the match length to **best of 3, 5, or 7**. The CPU varies its move strategy with difficulty and randomly chooses a left or right hand at the start of each duel. The floor keeps its scars from round to round, collapses at match end, and rebuilds when you select Play Again or Main Menu.
+Choose **Easy**, **Normal**, or **Hard**, pick your hand, and set the match length to **best of 3, 5, or 7**. The CPU varies its move strategy with difficulty and randomly picks a hand model and handedness for each duel. The floor keeps its scars from round to round, collapses at match end, and rebuilds when you select Play Again or Main Menu.
+
+Finish duels to earn coins. Wins have better odds of a large payout. Visit the **Hand Shop** from Match Setup to unlock Voxel, Crystal, Spirit, or Titan and switch between your owned models. The shop, wallet, and equipped hand are saved in this browser.
 
 | Action | Controls |
 | --- | --- |
 | Pick Rock, Paper, or Scissors | Click or tap a move. Use **R**, **P**, or **S** on desktop. |
 | Watch the round at 2× speed | Hold **Space** or press and hold the playfield. Release to return to normal speed. |
 | Rotate the arena in Match Setup | Drag or swipe horizontally. Use **←** and **→** when the arena has keyboard focus. |
-| Mute or unmute | Select **Sound**. The game remembers this choice and your match settings in the current browser. |
+| Mute or unmute | Select **Sound** to control effects and quiet background music. The game saves this setting. Music starts when the page opens if the browser allows autoplay, or on the first interaction. |
 
 The game supports portrait and landscape play, with adaptive rendering that targets 30 fps. It respects the system reduced-motion setting by softening shakes and flashes.
 
@@ -50,6 +52,10 @@ npm run preview
 ```
 
 Publish the contents of `dist/` on any static HTTP host. Asset paths are relative, so the build works at a site root or in a subfolder. The browser build bundles its assets locally and synthesizes sound with Web Audio. It runs without an internet connection when served from your machine.
+
+## Install and play offline
+
+Open the production build on HTTPS or localhost. Use your browser’s install option or **Add to Home Screen** where supported. Open the game online once to cache the arena, shop, and effects for offline play. `npm run preview` serves the production build locally so you can test installation and caching. [Browser installation requirements](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable)
 
 ## Project layout
 

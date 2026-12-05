@@ -1,22 +1,29 @@
 import './style.css';
+import { enableAppMode } from './app-mode';
 import { createAudio } from './audio';
 import { chooseCpuMove, createMatch, finishRound, type Match, type Move } from './game';
 import { chooseEvents, type EventPair } from './events';
 import { pickFightStyle, planFight, type FightStyle } from './fight';
 import { bindRoundSpeed } from './hold-speed';
 import { bindArenaOrbit, bindMenu } from './menu';
+import { createProfileStore, duelReward, skinIds } from './progress';
 import { createRoundDirector, roundLook } from './round';
 import { createScene } from './scene';
 import { loadSettings, saveSettings } from './settings';
+import { bindShop } from './shop';
 import { createUI, find } from './ui';
 
 const canvas = find<HTMLCanvasElement>('arena');
 const settings = loadSettings();
+const disposeAppMode = enableAppMode();
 const audio = createAudio(settings.muted);
 const director = createRoundDirector();
 const ui = createUI();
-const speed = bindRoundSpeed(() => director.active, ui.setFastForward);
+const leave = find<HTMLDialogElement>('leave-dialog');
+const speed = bindRoundSpeed(() => director.active && !leave.open, ui.setFastForward);
 const scene = createScene(canvas, cue => audio.arena(cue, speed.rate()));
+const profiles = createProfileStore();
+const shop = bindShop(profiles, skin => scene?.equipPlayerSkin(skin));
 if (!scene) {
   canvas.hidden = true;
   document.querySelector<HTMLElement>('.fallback')!.hidden = false;
@@ -44,6 +51,7 @@ function cancelRound() {
 function openMenu() {
   const finished = match?.winner != null;
   cancelRound();
+  audio.enterDuel(false);
   match = null;
   ui.showMenu();
   if (finished) {
@@ -53,10 +61,19 @@ function openMenu() {
   else scene?.resetArena();
 }
 
+function confirmMenu() {
+  find('leave-copy').textContent = match?.winner ? 'Return to Match Setup?' : 'Your current duel progress will be lost.';
+  speed.reset();
+  audio.stop();
+  leave.showModal();
+}
+
 function prepareMatch() {
   cancelRound();
   audio.unlock();
-  scene?.setCpuHand(Math.random() < .5 ? 'left' : 'right');
+  audio.enterDuel(true);
+  scene?.equipPlayerSkin(profiles.read().equipped);
+  scene?.setCpuHand(Math.random() < .5 ? 'left' : 'right', skinIds[Math.floor(Math.random() * skinIds.length)]);
   match = createMatch(settings.bestOf);
   return match;
 }
@@ -76,7 +93,7 @@ function playAgain() {
 }
 
 function pick(player: Move) {
-  if (!match || match.winner || director.active || scene?.preparingRound) return;
+  if (!match || match.winner || director.active || scene?.preparingRound || leave.open) return;
   audio.unlock();
   const pending = match;
   const cpu = chooseCpuMove(settings.difficulty, pending.history, Math.random);
@@ -86,9 +103,10 @@ function pick(player: Move) {
   const style = pickFightStyle(recentStyles, Math.random);
   const fight = planFight(style, result.outcome, Math.random);
   const picks = { player, cpu, events: selectedEvents, fight, final: result.match.winner !== null };
+  let reward = 0;
   ui.beginRound(player, result.round);
   director.start(picks, {
-    rate: speed.rate,
+    rate: () => leave.open ? 0 : speed.rate(),
     onPhase(frame, cue) {
       audio.phase(frame, cue, speed.rate());
       ui.showPhase(frame);
@@ -97,8 +115,13 @@ function pick(player: Move) {
         previousEvents = selectedEvents;
         recentStyles = [...recentStyles.slice(-1), style];
         ui.showResult(result.match, result.round, result.outcome, player, cpu);
+        if (result.match.winner) {
+          reward = duelReward(result.match.winner === 'player', Math.random());
+          void profiles.update(profile => ({ ...profile, coins: Math.min(Number.MAX_SAFE_INTEGER, profile.coins + reward) }))
+            .then(shop.refresh);
+        }
       }
-      if (frame.phase === 'respawn' && result.match.winner) ui.showMatchEnd(result.match);
+      if (frame.phase === 'respawn' && result.match.winner) ui.showMatchEnd(result.match, reward);
     },
     onFrame(frame) {
       audio.step(frame, speed.rate());
@@ -121,7 +144,11 @@ function updateSettings() {
 
 bindMenu(find<HTMLFormElement>('setup'), settings, updateSettings, startMatch);
 ui.bindMoves(pick);
-find('menu').addEventListener('click', openMenu);
+find('menu').addEventListener('click', confirmMenu);
+find('confirm-leave').addEventListener('click', () => {
+  leave.close();
+  openMenu();
+});
 find('end-menu').addEventListener('click', openMenu);
 find('play-again').addEventListener('click', playAgain);
 find('sound').addEventListener('click', () => {
@@ -131,7 +158,13 @@ find('sound').addEventListener('click', () => {
   saveSettings(settings);
 });
 scene?.setPlayerHand(settings.hand);
+scene?.equipPlayerSkin(profiles.read().equipped);
 ui.setMuted(settings.muted);
+document.addEventListener('click', audio.unlock);
+document.addEventListener('pointerup', audio.unlock);
+document.addEventListener('keydown', audio.unlock);
+document.addEventListener('visibilitychange', audio.syncMusic);
+audio.unlock();
 
 const keys: Partial<Record<string, Move>> = { r: 'rock', p: 'paper', s: 'scissors' };
 const desktopShortcuts = window.matchMedia('(hover: hover) and (pointer: fine) and (not (any-pointer: coarse))');
@@ -150,7 +183,13 @@ window.addEventListener('keydown', onKey);
 function dispose() {
   cancelRound();
   audio.dispose();
+  document.removeEventListener('click', audio.unlock);
+  document.removeEventListener('pointerup', audio.unlock);
+  document.removeEventListener('keydown', audio.unlock);
+  document.removeEventListener('visibilitychange', audio.syncMusic);
   disposeOrbit?.();
+  disposeAppMode();
+  shop.dispose();
   speed.dispose();
   ui.dispose();
   scene?.dispose();

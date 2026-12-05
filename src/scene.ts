@@ -7,10 +7,11 @@ import { createCelebration } from './celebration';
 import { fightTiming, sampleFight } from './fight';
 import { createForms } from './forms';
 import type { Move } from './game';
-import { createHand, type Handedness } from './hands';
+import { createFighterRig, type Handedness } from './hands';
 import { createPixelStage } from './pixel-stage';
 import { createFightEffects } from './powers';
 import { createRenderBudget } from './render-budget';
+import type { HandSkin } from './progress';
 import type { RoundFrame, RoundLook } from './round';
 import { createWeather } from './weather';
 
@@ -37,8 +38,8 @@ export function createScene(canvas: HTMLCanvasElement, onArenaCue?: (cue: ArenaC
   const pixelStage = createPixelStage(renderer);
   const scene = new Scene();
   const camera = new OrthographicCamera(-7.9, 7.9, 5, -5, .1, 65);
-  const player = createHand('left', 0x4f9ef5);
-  const cpu = createHand('right', 0xf38143);
+  const player = createFighterRig('left', 0x4f9ef5);
+  const cpu = createFighterRig('right', 0xf38143);
   const playerForm = createForms(0x4f9ef5, -1);
   const cpuForm = createForms(0xf38143, 1);
   const leftWeather = createWeather(-1);
@@ -109,7 +110,7 @@ export function createScene(canvas: HTMLCanvasElement, onArenaCue?: (cue: ArenaC
     if (reducedMotion.matches) render(0);
   }
 
-  function stageHand(model: typeof player, side: -1 | 1, move: Move, time: number, phase: number, lift: number) {
+  function stageHand(model: typeof cpu, side: -1 | 1, move: Move, time: number, phase: number, lift: number) {
     // A line across the camera's horizontal axis gives the fighters equal depth.
     const lane = side * 2.48;
     const forward = .42;
@@ -292,12 +293,17 @@ export function createScene(canvas: HTMLCanvasElement, onArenaCue?: (cue: ArenaC
       }
     },
     resetArena,
+    equipPlayerSkin(skin: HandSkin) {
+      player.equip(skin);
+      if (reducedMotion.matches) render(0);
+    },
     setPlayerHand(hand: Handedness) {
       player.scale.x = Math.abs(player.scale.x) * (hand === 'left' ? 1 : -1);
       if (reducedMotion.matches) render(0);
     },
-    setCpuHand(hand: Handedness) {
+    setCpuHand(hand: Handedness, skin: HandSkin) {
       cpu.scale.x = Math.abs(cpu.scale.x) * (hand === 'right' ? 1 : -1);
+      cpu.equip(skin);
       if (reducedMotion.matches) render(0);
     },
     dispose() {

@@ -2,6 +2,11 @@ import {
   ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape,
 } from 'three';
 import type { Move } from './game';
+import { makeCrystal } from './hand-models/crystal';
+import { makeSpirit } from './hand-models/spirit';
+import { makeTitan } from './hand-models/titan';
+import { makeVoxel } from './hand-models/voxel';
+import type { HandSkin } from './progress';
 
 export type Handedness = 'left' | 'right';
 
@@ -107,4 +112,30 @@ export function createHand(handedness: Handedness, color: number) {
 
   setPose('rock');
   return Object.assign(root, { setPose, setRagdoll });
+}
+
+const buildHand = { stone: createHand, crystal: makeCrystal, spirit: makeSpirit, titan: makeTitan, voxel: makeVoxel };
+
+export function createFighterRig(handedness: Handedness, color: number) {
+  const root = new Group();
+  const models = new Map<HandSkin, ReturnType<typeof createHand>>();
+  let active = createHand(handedness, color);
+  models.set('stone', active);
+  root.add(active);
+  return Object.assign(root, {
+    equip(skin: HandSkin) {
+      active.visible = false;
+      let next = models.get(skin);
+      if (!next) {
+        next = buildHand[skin](handedness, color);
+        next.traverse(part => { if (part instanceof Mesh) part.castShadow = true; });
+        models.set(skin, next);
+        root.add(next);
+      }
+      active = next;
+      active.visible = true;
+    },
+    setPose(move: Move) { active.setPose(move); },
+    setRagdoll(amount: number, time: number) { active.setRagdoll(amount, time); },
+  });
 }

@@ -17,7 +17,7 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; overscroll-behavior-y: none; }
+body { margin: 0; overscroll-behavior-y: none; touch-action: pan-y; }
 button { font: inherit; }
 button, .options label { touch-action: manipulation; user-select: none; }
 button:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; }
@@ -51,7 +51,7 @@ button:active:not([aria-disabled='true']), .options label:active span { filter: 
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  touch-action: pan-y pinch-zoom;
+  touch-action: pan-y;
   overflow: auto;
   overscroll-behavior: contain;
   padding: max(4svh, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(3.5svh, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
@@ -95,10 +95,11 @@ button:active:not([aria-disabled='true']), .options label:active span { filter: 
 .arena-orbit:focus-visible { outline: 1px solid var(--blue); outline-offset: -1px; }
 .menu[data-orbiting] { cursor: grabbing; }
 .menu[data-orbiting] .arena-orbit { cursor: inherit; }
+.orbit-drag { display: inline-block; }
 .orbit-swipe { display: none; }
 @media (pointer: coarse) {
   .orbit-drag { display: none; }
-  .orbit-swipe { display: inline; }
+  .orbit-swipe { display: inline-block; }
 }
 
 .pixel-panel {
@@ -114,6 +115,15 @@ button:active:not([aria-disabled='true']), .options label:active span { filter: 
   margin-inline: auto;
   width: min(100%, 45rem);
   padding: 1.12rem clamp(.82rem, 2.7vw, 1.45rem) 1.3rem;
+}
+.menu :is(.setup, .title, .arena-orbit > span) {
+  transition: transform 240ms cubic-bezier(.23, 1, .32, 1), opacity 180ms ease-out;
+}
+.menu[data-orbiting] :is(.title, .arena-orbit > span) { transform: translateY(-3rem); opacity: 0; }
+.menu[data-orbiting] .setup { transform: translateY(3rem); opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .menu :is(.setup, .title, .arena-orbit > span) { transition: none; }
+  .menu[data-orbiting] :is(.setup, .title, .arena-orbit > span) { transform: none; }
 }
 
 .pixel-panel::before, .pixel-panel::after {
@@ -209,6 +219,78 @@ button:active:not([aria-disabled='true']), .options label:active span { filter: 
   box-shadow: inset 0 -3px oklch(12% .026 274);
 }
 .secondary img { height: 1.125rem; }
+
+.setup-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; }
+.setup-actions .primary img { height: clamp(1.05rem, 5vw, 1.6875rem); }
+.shop-toggle, .shop button {
+  padding: .5rem .65rem;
+  border: 1px solid var(--line);
+  background: var(--recess);
+  color: var(--muted);
+  box-shadow: inset 0 -3px oklch(12% .026 274);
+  font: 700 .75rem var(--mono);
+  cursor: pointer;
+}
+.shop-toggle { display: grid; gap: .22rem; place-items: center; min-width: 5.25rem; }
+.shop-toggle > img { height: 13px; }
+.wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: .32rem;
+  color: oklch(89% .124 86);
+  font: 800 .76rem var(--mono);
+  white-space: nowrap;
+}
+.coin-icon {
+  width: .8rem;
+  height: .8rem;
+  flex: 0 0 .8rem;
+  background: linear-gradient(135deg, #fff39a 30%, #ffcc61 30% 60%, #c78133 60%);
+  clip-path: polygon(25% 0, 75% 0, 75% 17%, 92% 17%, 92% 34%, 100% 34%, 100% 67%, 92% 67%, 92% 83%, 75% 83%, 75% 100%, 25% 100%, 25% 83%, 8% 83%, 8% 67%, 0 67%, 0 34%, 8% 34%, 8% 17%, 25% 17%);
+}
+.game-dialog {
+  width: min(calc(100% - 2rem), var(--dialog-width, 47rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overscroll-behavior: contain;
+}
+.game-dialog::backdrop { background: oklch(10% .028 275 / .82); }
+.leave-dialog { --dialog-width: 23rem; }
+.leave-card { text-align: center; padding: 1.25rem; }
+.leave-card h2 { margin: 0; }
+.leave-card h2 img { display: block; height: 1.6875rem; margin-inline: auto; image-rendering: pixelated; }
+.leave-card p { color: var(--muted); font-size: .89rem; line-height: 1.35; margin: .7rem 0 1rem; }
+.shop-panel { padding: clamp(.8rem, 3vw, 1.5rem); }
+.shop-heading { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+.shop-heading h2 { margin: 0 auto 0 0; }
+.shop-heading img { display: block; height: clamp(1.125rem, 4.7vw, 1.6875rem); image-rendering: pixelated; }
+.shop-heading button { min-height: 2.75rem; }
+.shop-note { margin: .7rem 0 .85rem; color: var(--muted); font-size: .85rem; line-height: 1.4; }
+.shop-catalog { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.9rem, 1fr)); gap: .55rem; }
+.skin-card {
+  display: grid;
+  gap: .4rem;
+  min-width: 0;
+  padding: .42rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.skin-card[data-equipped] { border-color: var(--blue); }
+.skin-card img {
+  display: block;
+  width: 100%;
+  height: clamp(4.75rem, 16vw, 7.25rem);
+  object-fit: contain;
+  background: radial-gradient(closest-side, #143154, var(--recess));
+  image-rendering: pixelated;
+}
+.skin-card h3 { margin: 0; text-align: center; font: 800 .85rem var(--mono); text-transform: uppercase; color: inherit; }
+.skin-card button { min-height: 2.75rem; padding-inline: .28rem; color: var(--blue); }
+.skin-card button:disabled { color: var(--muted); cursor: default; }
+.skin-card[data-equipped] button { color: var(--blue); }
 
 .match { position: absolute; z-index: 2; inset: 0; pointer-events: none; }
 .hud {
@@ -438,12 +520,14 @@ button:active:not([aria-disabled='true']), .options label:active span { filter: 
   object-fit: contain;
 }
 .end-card p { margin: .38rem 0 .95rem; color: var(--muted); font: 700 .83rem var(--mono); }
+.end-card .duel-reward { margin-top: -.55rem; color: oklch(89% .124 86); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (hover: hover) and (pointer: fine) {
   .options label:hover input:not(:checked) + span, .utilities button:hover, .secondary:hover { border-color: var(--muted); }
   .options label:hover img { opacity: 1; }
   .primary:hover { filter: brightness(1.14); }
+  .shop-toggle:hover, .shop button:not(:disabled):hover { border-color: var(--blue); }
   .moves button:not([aria-disabled='true']):hover { background: oklch(28% .054 256); }
 }
 

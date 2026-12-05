@@ -244,19 +244,20 @@ export function createUI() {
       showScore(match, match.history.length + 1);
       unlockMoves();
     },
-    showMatchEnd(match: Match) {
+    showMatchEnd(match: Match, coins: number) {
       phaseLabel.hidden = true;
       const won = match.winner === 'player';
       const title = won ? 'You win the duel' : 'CPU wins the duel';
       endTitle.src = won ? duelPlayer : duelCpu;
       endTitle.alt = title;
       find('end-score').textContent = `You ${match.playerScore} · ${match.cpuScore} CPU`;
+      find('duel-reward').textContent = `+${coins} coins`;
       end.dataset.winner = match.winner ?? '';
       banner.hidden = true;
       moveBar.hidden = true;
       end.hidden = false;
       find('play-again').focus({ preventScroll: true });
-      announce.textContent = `${title}. Final score ${match.playerScore} to ${match.cpuScore}.`;
+      announce.textContent = `${title}. Final score ${match.playerScore} to ${match.cpuScore}. Earned ${coins} coins.`;
     },
     dispose() {
       observer.disconnect();

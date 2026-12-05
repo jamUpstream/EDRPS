@@ -138,7 +138,7 @@ interface RoundCallbacks {
   onFrame(frame: RoundFrame): void;
   onPhase(frame: RoundFrame, cue: RoundCue): void;
   onComplete(): void;
-  rate?(): 1 | 2;
+  rate?(): 0 | 1 | 2;
 }
 
 export function createRoundDirector() {
@@ -163,7 +163,13 @@ export function createRoundDirector() {
 
       function draw(timestamp: number) {
         if (token !== run) return;
-        if (last !== null) elapsed += Math.min(Math.max(0, timestamp - last) / 1000, .10) * (callbacks.rate?.() ?? 1);
+        const rate = callbacks.rate?.() ?? 1;
+        if (rate === 0) {
+          last = null;
+          request = requestAnimationFrame(draw);
+          return;
+        }
+        if (last !== null) elapsed += Math.min(Math.max(0, timestamp - last) / 1000, .10) * rate;
         last = timestamp;
         const frame = frameAt(picks, elapsed);
         if (!frame) {

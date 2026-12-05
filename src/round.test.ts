@@ -82,4 +82,25 @@ describe('cinematic round', () => {
     const elapsed = onFrame.mock.calls.map(([frame]) => frame.elapsed);
     expect(elapsed.map(time => Math.round(time * 1000))).toEqual([0, 100, 300, 400]);
   });
+
+  it('pauses active rounds and resumes without advancing through the pause', () => {
+    let scheduled: FrameRequestCallback | undefined;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { scheduled = callback; return 1; });
+    let rate: 0 | 1 = 1;
+    const onFrame = vi.fn();
+    const director = createRoundDirector();
+    director.start(picks, { rate: () => rate, onFrame, onPhase: vi.fn(), onComplete: vi.fn() });
+    scheduled?.(0);
+    scheduled?.(100);
+    rate = 0;
+    scheduled?.(200);
+    scheduled?.(10000);
+    expect(director.active).toBe(true);
+    expect(onFrame).toHaveBeenCalledTimes(2);
+    rate = 1;
+    scheduled?.(10100);
+    scheduled?.(10200);
+    const elapsed = onFrame.mock.calls.map(([frame]) => Math.round(frame.elapsed * 1000));
+    expect(elapsed).toEqual([0, 100, 100, 200]);
+  });
 });

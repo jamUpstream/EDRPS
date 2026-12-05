@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Epic Duel · Rock Paper Scissors",
+  "short_name": "Epic Duel",
+  "description": "Duel the CPU in a destructible pixel-art stone arena.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#10121b",
+  "theme_color": "#10121b",
+  "icons": [
+    { "src": "icons/duel-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/duel-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

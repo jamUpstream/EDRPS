@@ -1,15 +1,24 @@
 import type { RoundCue, RoundFrame } from './round';
 import type { ArenaCue } from './arena';
+import { synthesizeFoley, type Foley } from './foley';
+import { createMusic } from './music';
 
 const panFor = (x: number) => Math.max(-.78, Math.min(.78, x * .38));
 
 export function createAudio(muted: boolean) {
   let context: AudioContext | undefined;
   let output: GainNode | undefined;
+  let music: ReturnType<typeof createMusic> | undefined;
+  let inDuel = false;
   let noiseBuffer: AudioBuffer | undefined;
   let previousTime = -1;
   let lastCollapseGravel = -Infinity;
   const voices = new Set<AudioScheduledSourceNode>();
+  const foley = new Map<string, AudioBuffer>();
+
+  function syncMusic() {
+    music?.setPlaying(!muted && !document.hidden && context?.state === 'running');
+  }
 
   function unlock() {
     if (muted || typeof AudioContext === 'undefined') return;
@@ -22,8 +31,12 @@ export function createAudio(muted: boolean) {
         output = context.createGain();
         output.gain.value = .72;
         output.connect(limiter).connect(context.destination);
+        music = createMusic(context, limiter);
+        music.setInDuel(inDuel);
+        context.addEventListener('statechange', syncMusic);
       }
-      if (context.state !== 'running') void context.resume().catch(() => {});
+      if (context.state !== 'running') void context.resume().then(syncMusic).catch(() => {});
+      else syncMusic();
     } catch {
       // Some browsers and embedded views deny audio until another user gesture.
     }
@@ -36,14 +49,16 @@ export function createAudio(muted: boolean) {
   }
 
   function play(source: AudioScheduledSourceNode, duration: number, volume: number, pan: number, delay: number,
-    rate: number, filter?: BiquadFilterNode, swell = false) {
+    rate: number, filter?: BiquadFilterNode, envelope: 'fall' | 'swell' | 'recorded' = 'fall') {
     const audio = context!;
     const at = audio.currentTime + delay / rate;
     const length = duration / rate;
     const gain = audio.createGain();
-    gain.gain.setValueAtTime(.0001, at);
-    gain.gain.exponentialRampToValueAtTime(volume, at + length * (swell ? .62 : .09));
-    gain.gain.exponentialRampToValueAtTime(.0001, at + length);
+    gain.gain.setValueAtTime(envelope === 'recorded' ? volume : .0001, at);
+    if (envelope !== 'recorded') {
+      gain.gain.exponentialRampToValueAtTime(volume, at + length * (envelope === 'swell' ? .62 : .09));
+      gain.gain.exponentialRampToValueAtTime(.0001, at + length);
+    }
     const panner = audio.createStereoPanner();
     panner.pan.value = pan;
     if (filter) source.connect(filter).connect(gain);
@@ -69,7 +84,7 @@ export function createAudio(muted: boolean) {
     source.type = wave;
     source.frequency.setValueAtTime(from, at);
     source.frequency.exponentialRampToValueAtTime(to, at + duration / rate);
-    play(source, duration, volume, pan, delay, rate, undefined, swell);
+    play(source, duration, volume, pan, delay, rate, undefined, swell ? 'swell' : 'fall');
   }
 
   function texture(from: number, to: number, duration: number, volume: number, pan: number, rate: number,
@@ -92,14 +107,33 @@ export function createAudio(muted: boolean) {
     filter.Q.value = band === 'bandpass' ? .75 : .46;
     filter.frequency.setValueAtTime(from, at);
     filter.frequency.exponentialRampToValueAtTime(to, at + duration / rate);
-    play(source, duration, volume, pan, delay, rate, filter, swell);
+    play(source, duration, volume, pan, delay, rate, filter, swell ? 'swell' : 'fall');
+  }
+
+  function material(kind: Foley, volume: number, pan: number, rate: number,
+    { pitch = 1, delay = 0, reverse = false }: { pitch?: number; delay?: number; reverse?: boolean } = {}) {
+    const audio = context!;
+    const key = reverse ? `${kind}-reverse` : kind;
+    let buffer = foley.get(key);
+    if (!buffer) {
+      const sampleRate = 22050;
+      const samples = synthesizeFoley(kind, sampleRate, 291 + kind.charCodeAt(0), reverse);
+      buffer = audio.createBuffer(1, samples.length, sampleRate);
+      buffer.getChannelData(0).set(samples);
+      foley.set(key, buffer);
+    }
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = pitch * rate;
+    play(source, buffer.duration / pitch, volume, pan, delay, rate, undefined, 'recorded');
   }
 
   function impact(pan: number, rate: number, heavy = false, pitch = 1) {
+    music?.duck(rate, heavy);
+    material(heavy ? 'lock' : 'stone', heavy ? .72 : .61, pan, rate, { pitch });
     tone((heavy ? 146 : 116) * pitch, heavy ? 43 : 57, heavy ? .57 : .23, heavy ? .63 : .35, pan, rate);
-    tone((heavy ? 278 : 212) * pitch, 105 * pitch, heavy ? .16 : .10, heavy ? .37 : .25, pan, rate, 'triangle');
-    texture(heavy ? 3200 : 1860, heavy ? 250 : 365, heavy ? .43 : .16, heavy ? .52 : .36, pan, rate, 'lowpass');
-    texture((heavy ? 4400 : 3300) * pitch, 1500, .075, heavy ? .46 : .32, pan, rate);
+    texture(heavy ? 3200 : 1860, heavy ? 250 : 365, heavy ? .43 : .16, heavy ? .45 : .28, pan, rate, 'lowpass');
+    if (heavy) material('crack', .42, pan * -.64, rate, { pitch: 1.25, delay: .04 });
   }
 
   function arena(cue: ArenaCue, rate: number) {
@@ -112,26 +146,24 @@ export function createAudio(muted: boolean) {
         const pan = panFor(cue.x);
         const mass = Math.min(1, .58 + .13 * cue.count);
         if (firstCollapse) {
+          music?.duck(rate, true);
           tone(107, 40, .76, .60, 0, rate, 'triangle');
-          texture(770, 170, .82, .69, 0, rate, 'lowpass');
+          material('gravel', .81, 0, rate, { pitch: .72 });
         }
-        texture(2880 + mass * 1250, 740, .13, .62 * mass, pan, rate, 'bandpass', .024);
-        texture(800, 190, cue.collapse ? .24 : .38, .58 * mass, pan, rate, 'lowpass', .056);
-        texture(1450, 370, .18, .36 * mass, pan * -.55, rate, 'bandpass', .15);
-        if (!cue.collapse) tone(132, 64, .29, .36 * mass, pan, rate, 'triangle', .065);
+        material('crack', .68 * mass, pan, rate, { pitch: 1.17 - mass * .26, delay: .024 });
+        if (!cue.collapse) material('gravel', .5 * mass, pan * -.55, rate, { pitch: 1.26, delay: .065 });
         break;
       }
       case 'rise':
-        texture(180, 1330, .64, .58, 0, rate, 'bandpass', 0, true);
-        texture(475, 156, .71, .54, 0, rate, 'lowpass', 0, true);
-        tone(51, 104, .64, .44, 0, rate, 'triangle', 0, true);
+        material('gravel', .68, -.24, rate, { reverse: true });
+        texture(260, 940, .66, .42, .24, rate, 'bandpass', 0, true);
+        tone(59, 124, .64, .37, 0, rate, 'triangle', 0, true);
         break;
       case 'seat': {
         const pan = [.08, -.36, .32][cue.band];
         const pitch = 184 - cue.band * 28;
-        texture(3400 - cue.band * 580, 550, .18, .64, pan, rate);
-        texture(680, 165, .26, .51, pan, rate, 'lowpass', .014);
-        tone(pitch, pitch * .48, .35, .64, pan, rate, 'triangle');
+        material('lock', .76, pan, rate, { pitch: 1.18 - cue.band * .18 });
+        tone(pitch, pitch * .48, .35, .51, pan, rate, 'triangle');
         if (cue.band === 2) tone(392, 392, .24, .17, 0, rate, 'sine', .063);
         break;
       }
@@ -145,7 +177,11 @@ export function createAudio(muted: boolean) {
     switch (cue) {
       case 'intro': tone(235, 92, .24, .16, 0, rate, 'triangle'); break;
       case 'meteor-thud': impact(pan, rate, true); texture(750, 195, .41, .29, pan, rate, 'lowpass', .19); break;
-      case 'thunder-crack': texture(4700, 120, .78, .68, pan, rate, 'lowpass'); tone(79, 36, .61, .42, pan, rate); break;
+      case 'thunder-crack':
+        material('crack', .76, pan, rate, { pitch: .85 });
+        texture(4700, 120, .78, .60, pan, rate, 'lowpass', .054);
+        tone(96, 43, .61, .44, pan, rate, 'triangle', .08);
+        break;
       case 'eclipse-drone': tone(109, 54, .87, .30, pan, rate, 'triangle', 0, true); tone(164, 108, .71, .16, pan, rate, 'sine', .12, true); break;
       case 'cyclone-gust': texture(260, 1900, .84, .58, pan, rate, 'bandpass', 0, true); break;
       case 'ice-crackle':
@@ -186,7 +222,7 @@ export function createAudio(muted: boolean) {
         const pan = panFor(clash.center[0]);
         if (crossed(clash.at - .135)) {
           texture(300, 2810, .17, .47, pan, rate, 'bandpass', 0, true);
-          tone(121, 232, .14, .16, pan, rate, 'triangle', 0, true);
+          tone(115 + i % 3 * 19, 228 + i % 3 * 28, .14, .17, pan * .76, rate, 'triangle', 0, true);
         }
         if (crossed(clash.at)) impact(pan, rate, false, .87 + i % 4 * .09);
       }
@@ -202,30 +238,40 @@ export function createAudio(muted: boolean) {
     }
     if (frame.phase === 'launch' && crossed(.075)) impact(0, rate, true);
     if (frame.phase === 'finisher' && crossed(.27)) {
-      impact(0, rate, true);
       const move = plan?.outcome === 'player' ? frame.player : plan?.outcome === 'cpu' ? frame.cpu : null;
-      if (move === 'rock') texture(1140, 220, .42, .58, 0, rate, 'lowpass', .048);
+      if (move === 'rock' || move === null) impact(0, rate, true, .83);
+      else {
+        music?.duck(rate, true);
+        tone(137, 51, .33, .49, 0, rate, 'sine', .028);
+      }
+      if (move === 'rock') material('gravel', .57, 0, rate, { pitch: .88, delay: .09 });
       if (move === 'paper') {
-        texture(4850, 920, .24, .61, -.35, rate);
-        tone(410, 174, .14, .33, -.2, rate, 'triangle');
+        texture(5150, 880, .24, .64, -.35, rate);
+        material('crack', .53, -.24, rate, { pitch: 1.53, delay: .04 });
       }
       if (move === 'scissors') {
-        texture(3380, 1110, .23, .55, .43, rate);
-        texture(5800, 1580, .20, .51, -.43, rate, 'bandpass', .081);
-        tone(810, 490, .16, .26, -.2, rate, 'triangle', .081);
+        material('edge', .68, .5, rate);
+        material('edge', .65, -.5, rate, { pitch: 1.27, delay: .093 });
+        texture(5800, 1580, .20, .4, -.43, rate, 'bandpass', .081);
       }
     }
   }
 
   return {
-    unlock, phase, step, arena, stop,
+    unlock, phase, step, arena, stop, syncMusic,
+    enterDuel(value: boolean) {
+      inDuel = value;
+      music?.setInDuel(value);
+    },
     setMuted(value: boolean) {
       muted = value;
-      if (muted) stop();
+      if (muted) { stop(); syncMusic(); }
       else unlock();
     },
     dispose() {
       stop();
+      context?.removeEventListener('statechange', syncMusic);
+      music?.dispose();
       if (context && context.state !== 'closed') void context.close().catch(() => {});
     },
   };

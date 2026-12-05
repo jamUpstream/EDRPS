@@ -36,12 +36,14 @@ export function bindMenu(form: HTMLFormElement, settings: Settings, onChange: ()
 export function bindArenaOrbit(menu: HTMLElement, area: HTMLElement, rotate: (radians: number) => void) {
   const cleanup = new AbortController();
   const { signal } = cleanup;
+  const setup = menu.querySelector<HTMLFormElement>('.setup')!;
   let drag: { id: number; x: number; y: number; active: boolean } | null = null;
 
   function stop(event?: PointerEvent) {
     if (event && event.pointerId !== drag?.id) return;
     drag = null;
     delete menu.dataset.orbiting;
+    setup.inert = false;
   }
 
   menu.addEventListener('pointerdown', event => {
@@ -61,6 +63,7 @@ export function bindArenaOrbit(menu: HTMLElement, area: HTMLElement, rotate: (ra
       drag.active = true;
       if (event.isTrusted && event.pointerType === 'mouse') menu.setPointerCapture(event.pointerId);
       menu.dataset.orbiting = '';
+      setup.inert = true;
     }
     drag.x = event.clientX;
     rotate(-dx * Math.PI * 2 / Math.max(menu.clientWidth, 420));
