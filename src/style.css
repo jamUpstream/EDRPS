@@ -343,6 +343,7 @@ button:active:not([aria-disabled='true']), .options label:active span { filter: 
 .player { color: var(--blue); }
 .cpu { color: var(--ember); justify-items: end; }
 .pips { display: flex; gap: .36rem; }
+.cpu .pips { flex-direction: row-reverse; }
 .pip { display: block; width: .72rem; height: .42rem; border: 1px solid currentColor; opacity: .55; }
 .pip.earned { opacity: 1; background: currentColor; box-shadow: inset 0 -2px oklch(24% .049 264 / .55); }
 .round-count {

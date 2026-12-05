@@ -191,7 +191,8 @@ export function createScene(canvas: HTMLCanvasElement, onArenaCue?: (cue: ArenaC
     if (!width || !height) return;
     const aspect = width / height;
     portrait = 1 - MathUtils.smoothstep(aspect, .46, 1.18);
-    const verticalSpace = Math.max(9.75, 11.8 / aspect);
+    const arenaWidth = MathUtils.lerp(10.8, 11.8, MathUtils.smoothstep(aspect, .64, 1));
+    const verticalSpace = Math.max(9.75, arenaWidth / aspect);
     camera.top = verticalSpace / 2;
     camera.bottom = -camera.top;
     camera.right = camera.top * aspect;
