@@ -15,7 +15,7 @@ import { createUI, find } from './ui';
 
 const canvas = find<HTMLCanvasElement>('arena');
 const settings = loadSettings();
-const disposeAppMode = enableAppMode();
+const appMode = enableAppMode();
 const audio = createAudio(settings.muted);
 const director = createRoundDirector();
 const ui = createUI();
@@ -80,6 +80,7 @@ function prepareMatch() {
 
 function startMatch() {
   const next = prepareMatch();
+  appMode.enterFullscreenOnStart();
   const ready = () => ui.startMatch(next);
   if (scene?.alignArenaForDuel(ready)) ui.startMatch(next, 'Aligning arena');
   else ready();
@@ -188,7 +189,7 @@ function dispose() {
   document.removeEventListener('keydown', audio.unlock);
   document.removeEventListener('visibilitychange', audio.syncMusic);
   disposeOrbit?.();
-  disposeAppMode();
+  appMode.dispose();
   shop.dispose();
   speed.dispose();
   ui.dispose();

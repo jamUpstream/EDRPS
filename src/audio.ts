@@ -26,12 +26,19 @@ export function createAudio(muted: boolean) {
       if (!context) {
         context = new AudioContext();
         const limiter = context.createDynamicsCompressor();
-        limiter.threshold.value = -12;
-        limiter.ratio.value = 6;
+        limiter.threshold.value = -11;
+        limiter.knee.value = 16;
+        limiter.ratio.value = 8;
+        const presence = context.createBiquadFilter();
+        presence.type = 'peaking';
+        presence.frequency.value = 1050;
+        presence.Q.value = .75;
+        presence.gain.value = 2.5;
+        presence.connect(limiter).connect(context.destination);
         output = context.createGain();
-        output.gain.value = .72;
-        output.connect(limiter).connect(context.destination);
-        music = createMusic(context, limiter);
+        output.gain.value = 1.25;
+        output.connect(presence);
+        music = createMusic(context, presence);
         music.setInDuel(inDuel);
         context.addEventListener('statechange', syncMusic);
       }

@@ -1,5 +1,7 @@
 const sampleRate = 16000;
 const loopSeconds = 16;
+const menuLevel = .50;
+const duelLevel = .40;
 const chords = [
   [55, 110, 164.81, 261.63],
   [43.65, 87.31, 130.81, 220],
@@ -26,7 +28,7 @@ function buildLoop(audio: AudioContext) {
       const phase = step * i;
       const signal = bell
         ? (Math.sin(phase) + .19 * Math.sin(phase * 2.014)) * Math.exp(-i / (sampleRate * .53))
-        : (Math.sin(phase) + .19 * Math.sin(phase * 2) + .13 * Math.sin(phase * 1.002)) * (envelope * envelope);
+        : (Math.sin(phase) + .28 * Math.sin(phase * 2) + .13 * Math.sin(phase * 1.002)) * (envelope * envelope);
       const index = (from + i) % loop.length;
       left[index] += signal * envelope * leftGain;
       right[index] += signal * envelope * rightGain;
@@ -50,7 +52,7 @@ export function createMusic(audio: AudioContext, destination: AudioNode) {
   let loop: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
   let offset = 0;
   let started = 0;
-  let activeLevel = .25;
+  let activeLevel = menuLevel;
 
   function target(volume: number, ramp = .19) {
     const now = audio.currentTime;
@@ -85,7 +87,7 @@ export function createMusic(audio: AudioContext, destination: AudioNode) {
       }
     },
     setInDuel(inDuel: boolean) {
-      activeLevel = inDuel ? .21 : .27;
+      activeLevel = inDuel ? duelLevel : menuLevel;
       if (loop) target(activeLevel);
     },
     duck(rate: number, heavy: boolean) {
